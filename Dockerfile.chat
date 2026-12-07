@@ -1,13 +1,14 @@
 FROM python:3.12-slim-bookworm
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1
 # Google Chrome and a virtual display reproduce the successful headed Mac capture flow.
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates xvfb xauth tzdata fonts-liberation \
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates libatomic1 xvfb xauth tzdata fonts-liberation \
     && curl -fsSL https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb -o /tmp/chrome.deb \
     && apt-get install -y --no-install-recommends /tmp/chrome.deb \
     && rm -rf /var/lib/apt/lists/* /tmp/chrome.deb
 WORKDIR /app
 COPY requirements-agent.txt ./
 RUN pip install -r requirements-agent.txt
+RUN python -m playwright --version && google-chrome --version
 COPY gam_agent ./gam_agent
 COPY campaign-chat-config.json ./campaign-chat-config.json
 CMD ["python", "-u", "-m", "gam_agent.chat_bootstrap"]
