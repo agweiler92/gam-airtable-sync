@@ -12,8 +12,9 @@ def main():
         os.environ['DISPLAY']=':98';until=time.monotonic()+10
         while not Path('/tmp/.X11-unix/X98').exists() and display.poll() is None and time.monotonic()<until:time.sleep(.1)
         try:
-            from .chat_validation import run_validation
-            run_validation()
+            from .chat_validation import run_validation,network_diagnostics
+            if os.getenv('CAMPAIGN_NETWORK_DIAGNOSTIC','false').lower()=='true':network_diagnostics()
+            else:run_validation()
         except Exception as error:print('CAMPAIGN_VALIDATION_ERROR '+type(error).__name__,flush=True)
         finally:
             display.terminate()

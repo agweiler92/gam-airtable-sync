@@ -83,3 +83,30 @@ def run_validation():
         print('CAMPAIGN_VALIDATION_RESULT '+json.dumps({k:v for k,v in results.items() if k!='screenshots'}),flush=True)
     except Exception as error:
         site.patch(job,'blocked',results=results,message='Validation stopped: '+type(error).__name__+'. No GAM campaign writes were performed.');raise
+
+def network_diagnostics():
+    from playwright.sync_api import sync_playwright
+    from urllib.parse import urlsplit
+    config=json.loads(os.environ['CAMPAIGN_CONFIG_JSON']);v=config['validation']
+    with sync_playwright() as engine:
+        browser=engine.chromium.launch(channel='chrome',headless=False)
+        try:
+            context=browser.new_context(viewport={'width':1440,'height':1100})
+            try:
+                try:
+                    response=context.request.get('https://api.ipify.org?format=json',timeout=15000)
+                    if response.status==200:print('CAMPAIGN_EGRESS '+json.dumps(response.json()),flush=True)
+                except Exception as error:print('CAMPAIGN_EGRESS '+type(error).__name__,flush=True)
+                preview=PreviewGAM(config,int(v['line_item_id']),int(v['creative_id']))
+                for publication,pool in config['preview_url_pools'].items():
+                    for kind,url in [('normal',pool[0]),('gam_preview',preview.preview_url(pool[0]))]:
+                        page=context.new_page()
+                        try:
+                            response=page.goto(url,wait_until='domcontentloaded',timeout=30000)
+                            headers=response.headers if response else {}
+                            record={'publication':publication,'kind':kind,'status':response.status if response else None,'title':page.title()[:160],'server':headers.get('server'),'cf_mitigated':headers.get('cf-mitigated'),'cf_ray':headers.get('cf-ray'),'x_security':headers.get('x-sucuri-block')}
+                            print('CAMPAIGN_NETWORK_CHECK '+json.dumps(record),flush=True)
+                        except Exception as error:print('CAMPAIGN_NETWORK_CHECK '+json.dumps({'publication':publication,'kind':kind,'error':type(error).__name__}),flush=True)
+                        finally:page.close()
+            finally:context.close()
+        finally:browser.close()
