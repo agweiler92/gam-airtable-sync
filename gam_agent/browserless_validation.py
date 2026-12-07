@@ -25,17 +25,21 @@ def run_browserless_test():
     results.update(validation=True,gam_writes=0,browserless_test_id=test_id,browserless_test_finished=False,browserless_attempts=[])
     results.setdefault('screenshots',[]);results.setdefault('capture_failures',[])
     site.patch(job,'capturing',results=results,message='Testing existing GAM creative previews in Browserless. No campaign will be created or activated.')
+    only=os.getenv('BROWSERLESS_TEST_PUBLICATION')
+    if only and only not in cfg['preview_url_pools']:raise ValueError('Unknown test publication')
     for publication,pool in cfg['preview_url_pools'].items():
+        if only and publication!=only:continue
         # One URL and one fresh browser per publication fits a short trial
         # session. Full URL-pool retries remain available in normal capture.
         test_url=v.get('preview_test_urls',{}).get(publication,pool[0])
         if test_url not in pool:raise ValueError('Test URL must belong to the configured publication pool')
-        single=copy.deepcopy(cfg);single['preview_url_pools']={publication:[test_url]}
+        urls=list(pool) if os.getenv('BROWSERLESS_TEST_ALL_PAGES','false').lower()=='true' else [test_url]
+        single=copy.deepcopy(cfg);single['preview_url_pools']={publication:urls}
         try:
             capture=capture_pools(single,line_id,creative_id,root,publications=[publication],force=True)[0]
         except Exception as error:
             capture={'status':'error','reason':'Browserless capture could not complete','error_type':type(error).__name__}
-        attempt={k:capture[k] for k in ('status','reason','error_type','verification','navigation_http_status','page_title','verification_details') if k in capture}
+        attempt={k:capture[k] for k in ('status','reason','error_type','verification','navigation_http_status','page_title','verification_details','attempts') if k in capture}
         attempt['publication']=publication
         attempt['browser_mode']=os.getenv('BROWSERLESS_BROWSER_MODE','standard')
         results['browserless_attempts'].append(attempt)
