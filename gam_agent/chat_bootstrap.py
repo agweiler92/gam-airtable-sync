@@ -6,6 +6,21 @@ def main():
     print('CAMPAIGN_BOOT Python worker started',flush=True)
     stop=threading.Event()
     for sig in (signal.SIGTERM,signal.SIGINT):signal.signal(sig,lambda *_:stop.set())
+    if os.getenv('CAMPAIGN_VALIDATION_RUN','false').lower()=='true':
+        if os.getenv('CAMPAIGN_WORKER_ENABLED','false').lower()=='true':raise RuntimeError('Validation requires disabled bookings')
+        display=subprocess.Popen(['Xvfb',':98','-screen','0','1440x1100x24','-nolisten','tcp','-ac'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        os.environ['DISPLAY']=':98';until=time.monotonic()+10
+        while not Path('/tmp/.X11-unix/X98').exists() and display.poll() is None and time.monotonic()<until:time.sleep(.1)
+        try:
+            from .chat_validation import run_validation
+            run_validation()
+        except Exception as error:print('CAMPAIGN_VALIDATION_ERROR '+type(error).__name__,flush=True)
+        finally:
+            display.terminate()
+            try:display.wait(timeout=3)
+            except subprocess.TimeoutExpired:display.kill();display.wait()
+        while not stop.is_set():stop.wait(30)
+        return
     if os.getenv('CAMPAIGN_SETUP_CHECK','false').lower()=='true':
         from .chat_probe import probe
         try:probe()
