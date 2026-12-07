@@ -157,10 +157,12 @@ def ad_is_unobscured(page,match):
 
 def verification_details(page,verifier):
     details={'rendered_asset_responses':len(getattr(verifier,'rendered_bytes',{})),'slots':[]}
+    try:details['browser_dimensions']=page.evaluate('({viewport_width:innerWidth,viewport_height:innerHeight,screen_width:screen.width,screen_height:screen.height,outer_width:outerWidth})')
+    except Exception:pass
     try:
         for r in page.evaluate(SLOTS):
             locator=page.locator('[id='+json.dumps(r['slot'])+']')
-            details['slots'].append({'slot':r['slot'],'bounds':locator.bounding_box()})
+            details['slots'].append({'slot':r['slot'],'line_item_id':r.get('line_item_id'),'creative_id':r.get('creative_id'),'bounds':locator.bounding_box()})
     except Exception:pass
     return details
 

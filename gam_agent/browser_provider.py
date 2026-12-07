@@ -1,5 +1,5 @@
 """Select local Chrome or an explicitly configured Browserless session."""
-import os
+import json,os
 from urllib.parse import urlencode, urlsplit
 
 
@@ -24,7 +24,16 @@ def browserless_endpoint():
     if (url.scheme != 'wss' or url.hostname not in allowed or url.port is not None
             or url.username or url.password or url.query or url.fragment or url.path):
         raise ValueError('Use a standard Browserless regional wss endpoint without query parameters')
-    return endpoint + '?' + urlencode({'token': token})
+    mode = os.getenv('BROWSERLESS_BROWSER_MODE', 'standard')
+    paths = {'standard': '', 'chrome': '/chrome', 'stealth': '/stealth'}
+    if mode not in paths:
+        raise ValueError('BROWSERLESS_BROWSER_MODE must be standard, chrome or stealth')
+    # Configure the managed browser itself before a page is created. Its
+    # default 800px viewport can otherwise select mobile-only ad inventory.
+    launch = {'headless': False, 'args': ['--window-size=1440,1100'],
+              'defaultViewport': {'width': 1440, 'height': 1100}}
+    return endpoint + paths[mode] + '?' + urlencode({'token': token,
+        'launch': json.dumps(launch), 'timeout': '110000', 'blockAds': 'false'})
 
 
 def launch_browser(engine, *, headed=False, channel='chrome'):

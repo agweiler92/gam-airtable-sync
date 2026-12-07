@@ -37,6 +37,7 @@ def run_browserless_test():
             capture={'status':'error','reason':'Browserless capture could not complete','error_type':type(error).__name__}
         attempt={k:capture[k] for k in ('status','reason','error_type','verification','navigation_http_status','page_title','verification_details') if k in capture}
         attempt['publication']=publication
+        attempt['browser_mode']=os.getenv('BROWSERLESS_BROWSER_MODE','standard')
         results['browserless_attempts'].append(attempt)
         results['capture_failures']=[f for f in results['capture_failures'] if f['publication']!=publication]
         if capture['status']=='captured':

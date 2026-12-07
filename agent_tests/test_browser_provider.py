@@ -1,4 +1,4 @@
-import contextlib,io,os,tempfile,types,unittest
+import contextlib,io,json,os,tempfile,types,unittest
 from unittest.mock import MagicMock,patch
 from urllib.parse import parse_qs,urlsplit
 from gam_agent.browser_provider import launch_browser,browserless_endpoint,close_browser,open_preview_page,wait_for_browser_check,BrowserConnectionError
@@ -18,7 +18,12 @@ class BrowserProviderTests(unittest.TestCase):
             launch_browser(engine)
         endpoint=engine.chromium.connect_over_cdp.call_args.args[0]
         self.assertEqual(urlsplit(endpoint).hostname,'production-sfo.browserless.io')
-        self.assertEqual(parse_qs(urlsplit(endpoint).query),{'token':['token&must=remain+private']})
+        query=parse_qs(urlsplit(endpoint).query)
+        self.assertEqual(query['token'],['token&must=remain+private'])
+        self.assertEqual(query['blockAds'],['false'])
+        self.assertEqual(query['timeout'],['110000'])
+        self.assertEqual(json.loads(query['launch'][0])['defaultViewport'],{'width':1440,'height':1100})
+        self.assertFalse(json.loads(query['launch'][0])['headless'])
         engine.chromium.launch.assert_not_called()
 
     def test_missing_token_fails_without_falling_back(self):
