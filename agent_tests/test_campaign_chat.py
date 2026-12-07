@@ -1,10 +1,10 @@
 import copy,hashlib,json,os,tempfile,unittest
-from datetime import datetime
+from datetime import date,datetime
 from pathlib import Path
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 from PIL import Image
-from gam_agent.campaign_chat import validate_campaign,inspect_asset,line_payload,book_campaign,NeedsInput
+from gam_agent.campaign_chat import validate_campaign,inspect_asset,line_payload,book_campaign,NeedsInput,default_order_name
 from gam_agent.chat_worker import Worker,Site,public_plan
 from gam_agent.state import Journal
 
@@ -188,3 +188,47 @@ class GeneralCaptureTests(unittest.TestCase):
    self.assertEqual(expected_creative_bytes(gam,root,None),(data,'original_chat_upload'))
    gam.creative=23
    with self.assertRaises(ValueError):expected_creative_bytes(gam,root,None)
+
+class OrderNamingTests(unittest.TestCase):
+ def test_order_name_formats(self):
+  for advertiser,start,end,expected in [
+   ('Vance Refrigeration','2026-12-01','2027-01-31','VR | December 2026 - January 2027'),
+   ('Vance Refrigeration','2027-11-01','2027-12-31','VR | November - December 2027'),
+   ('Acme','2027-12-01','2027-12-14','Acme | December 2027'),
+   ('Arts & Culture','2027-12-01','2027-12-14','AC | December 2027')]:
+   with self.subTest(advertiser=advertiser,start=start):self.assertEqual(default_order_name(advertiser,date.fromisoformat(start),date.fromisoformat(end)),expected)
+ def test_numeric_advertiser_id_is_never_used_as_a_name(self):
+  self.assertIsNone(default_order_name('12345',date(2027,1,1),date(2027,1,31)))
+ def test_multiple_flights_and_explicit_orders(self):
+  raw=brief({'id':'a'});request=job({'id':'a','name':'banner.png'})
+  raw.update(create_order=True,order_id=None,order_name=None,advertiser_name='Vance Refrigeration')
+  raw['line_items'][0].update(start_date='2026-12-01',end_date='2027-01-14')
+  raw['line_items'].append(copy.deepcopy(raw['line_items'][0]));raw['line_items'][1].update(start_date='2027-02-01',end_date='2027-02-14')
+  self.assertEqual(validate_campaign(raw,[],CONFIG,request,NOW)['order_name'],'VR | December 2026 - February 2027')
+  raw['order_name']='Custom order';self.assertEqual(validate_campaign(raw,[],CONFIG,request,NOW)['order_name'],'Custom order')
+  raw.update(create_order=False,order_name=None);self.assertIsNone(validate_campaign(raw,[],CONFIG,request,NOW)['order_name'])
+ def test_start_now_uses_request_pacific_day(self):
+  raw=brief({'id':'a'});request=job({'id':'a','name':'banner.png'})
+  request['messages'][0]['at']='2027-02-01T02:00:00Z'
+  raw.update(create_order=True,order_id=None,order_name=None,advertiser_name='Vance Refrigeration')
+  raw['line_items'][0].update(start_immediately=True,end_date='2027-02-14')
+  now=datetime(2027,1,31,18,tzinfo=ZoneInfo('America/Los_Angeles'))
+  self.assertEqual(validate_campaign(raw,[],CONFIG,request,now)['order_name'],'VR | January - February 2027')
+ def test_id_only_advertiser_name_lookup_precedes_booking(self):
+  with tempfile.TemporaryDirectory() as directory:
+   root=Path(directory);image=root/'banner.png';Image.new('RGB',(728,90),'red').save(image)
+   asset=inspect_asset(image,'a','banner.png');raw=brief(asset);raw.update(create_order=True,order_id=None,order_name=None,advertiser_name=None)
+   class FakeSite:
+    def __init__(self):self.patches=[]
+    def patch(self,j,status,**data):self.patches.append((status,data))
+    def call(self,*args):
+     from types import SimpleNamespace
+     return SimpleNamespace(content=image.read_bytes())
+   gam=GAM();site=FakeSite();lookups=[]
+   def one(service,method,query):lookups.append((service,query));return {'id':123,'name':'Vance Refrigeration','type':'ADVERTISER'}
+   gam.one=one
+   worker=Worker(CONFIG,root,site,gam,mode='dry-run',extractor=lambda *_:raw)
+   try:worker.process(job(asset))
+   finally:worker.journal.db.close()
+   self.assertEqual(lookups,[('CompanyService','WHERE id = 123')]);self.assertEqual(gam.calls,[])
+   self.assertEqual(site.patches[-1][1]['plan']['order_name'],'VR | December 2027')

@@ -106,16 +106,25 @@ class Worker:
                     if len(data)>10*1024*1024:raise NeedsInput(['Creative exceeds 10 MB: '+asset['name']])
                     path.write_bytes(data)
                 assets.append(inspect_asset(path,asset['id'],asset['name']))
-            version=hashlib.sha256(('cityside-defaults-v2:'+json.dumps(job['messages'],sort_keys=True)).encode()).hexdigest()
+            version=hashlib.sha256(('cityside-defaults-v3:'+json.dumps(job['messages'],sort_keys=True)).encode()).hexdigest()
             cache=self.root/'chat-extractions'/(job['id']+'-'+version+'.json')
             if cache.exists():extraction=json.loads(cache.read_text())
             else:extraction=self.extractor(job,assets,self.config);write_json(cache,extraction)
+            # Numeric advertiser IDs need their real GAM name for automatic order naming.
+            # This lookup is read-only and occurs before validation or any booking transition.
+            if extraction.get('create_order') and not extraction.get('order_name') and not extraction.get('advertiser_name') and extraction.get('advertiser_id'):
+                advertiser_id=extraction['advertiser_id']
+                if type(advertiser_id) is not int or advertiser_id<=0:raise NeedsInput(['Provide a valid GAM advertiser ID.'])
+                try:advertiser=self.gam.one('CompanyService','getCompaniesByStatement','WHERE id = '+str(advertiser_id))
+                except Exception:raise NeedsInput(['I could not read this advertiser’s GAM name. Confirm its name or ID before booking.']) from None
+                if not advertiser.get('name') or advertiser.get('type')!='ADVERTISER':raise NeedsInput(['Choose a GAM advertiser with a valid name.'])
+                extraction=copy.deepcopy(extraction);extraction['advertiser_name']=advertiser['name']
             plan=validate_campaign(extraction,assets,self.config,job)
             write_json(plan_path,plan)
             if plan['status']!='ready':
                 self.site.patch(job,'needs_input',plan=public_plan(plan),message='I need a few details before booking:\n'+'\n'.join('• '+q for q in plan['questions']));self.forget();return
             if self.mode!='live' or not job.get('automatic') or plan['intent']=='draft':
-                self.site.patch(job,'draft',plan=public_plan(plan),message='Draft prepared. No GAM changes were made.\n\n'+summary(plan)+'\n\n'+('The worker is in dry-run mode. Configure live mode to book.' if self.mode!='live' else 'Reply “Create this campaign” and enable automatic booking to proceed.'));self.forget();return
+                self.site.patch(job,'draft',plan=public_plan(plan),message='Draft prepared. No GAM changes were made.\n\n'+summary(plan)+'\n\n'+('The worker is in dry-run mode. Configure live mode to book.' if self.mode!='live' else 'Reply “Create and activate this campaign” to proceed.'));self.forget();return
             # A successful durable status update must precede every possible GAM write.
             self.site.patch(job,'booking',plan=public_plan(plan),message='The brief is complete. Booking these settings in Google Ad Manager:\n\n'+summary(plan))
             job['status']='booking'
