@@ -1,6 +1,7 @@
 import copy,hashlib,json,tempfile,unittest
 from datetime import datetime
 from pathlib import Path
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 from PIL import Image
 from gam_agent.campaign_chat import validate_campaign,inspect_asset,line_payload,book_campaign,NeedsInput
@@ -88,6 +89,17 @@ class ChatTests(unittest.TestCase):
   try:w.process(j)
   finally:w.journal.db.close()
   self.assertEqual(site.patches[-1][0],'draft');self.assertEqual(g.calls,[])
+ def test_draft_mode_never_resumes_a_pending_booking(self):
+  class FakeSite:
+   def __init__(self):self.updates=[]
+   def patch(self,j,status,**data):self.updates.append((status,data))
+  site=FakeSite();g=GAM();w=Worker(CONFIG,self.root,site,g,mode='dry-run')
+  try:
+   request=copy.deepcopy(self.job);request['status']='booking'
+   with patch('gam_agent.chat_worker.book_campaign') as book:
+    w.process(request);book.assert_not_called()
+   self.assertEqual(g.calls,[]);self.assertEqual(site.updates[-1][0],'blocked')
+  finally:w.journal.db.close()
  def test_worker_live_flow_returns_verified_screenshot_references(self):
   a=self.asset;j=self.job
   class FakeSite:

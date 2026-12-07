@@ -92,6 +92,9 @@ class Worker:
             self.site.patch(job,status,message=message+' Error category: '+type(error).__name__)
             self.forget()
     def process(self,job):
+        if self.mode!='live' and job['status']=='booking':
+            self.site.patch(job,'blocked',message='Booking is paused because the worker is in draft mode. Review existing GAM objects before resuming this request.')
+            self.forget();return
         plan_path=self.root/'chat-plans'/(job['id']+'.json')
         if job['status']=='planning':
             assets=[]
@@ -181,9 +184,14 @@ def main(argv=None):
         if mode not in {'dry-run','live'}:raise ValueError('AGENT_MODE must be dry-run or live')
         worker=Worker(config,root,site,gam,mode);stop=threading.Event()
         for sig in (signal.SIGTERM,signal.SIGINT):signal.signal(sig,lambda *_:stop.set())
+        print('CAMPAIGN_WORKER_READY '+json.dumps({'mode':mode}),flush=True)
         def heartbeat():
+            reported=False
             while not stop.is_set():
-                try:site.json('POST','/heartbeat',json={'mode':mode,'network':str(config['network_code']),'sites':list(config.get('site_inventory',{}))})
+                try:
+                    site.json('POST','/heartbeat',json={'mode':mode,'network':str(config['network_code']),'sites':list(config.get('site_inventory',{}))})
+                    if not reported:
+                        print('CAMPAIGN_CHAT_CONNECTED '+json.dumps({'mode':mode}),flush=True);reported=True
                 except Exception as error:print('Heartbeat unavailable: '+type(error).__name__,flush=True)
                 stop.wait(45)
         thread=threading.Thread(target=heartbeat,daemon=True);thread.start()
