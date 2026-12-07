@@ -86,7 +86,6 @@ def run_validation():
 
 def network_diagnostics():
     from playwright.sync_api import sync_playwright
-    from urllib.parse import urlsplit
     config=json.loads(os.environ['CAMPAIGN_CONFIG_JSON']);v=config['validation']
     with sync_playwright() as engine:
         browser=engine.chromium.launch(channel='chrome',headless=False)
@@ -103,8 +102,10 @@ def network_diagnostics():
                         page=context.new_page()
                         try:
                             response=page.goto(url,wait_until='domcontentloaded',timeout=30000)
+                            if response and response.status==403 and 'checking your browser' in page.title().lower():
+                                page.wait_for_timeout(15000)
                             headers=response.headers if response else {}
-                            record={'publication':publication,'kind':kind,'status':response.status if response else None,'title':page.title()[:160],'server':headers.get('server'),'cf_mitigated':headers.get('cf-mitigated'),'cf_ray':headers.get('cf-ray'),'x_security':headers.get('x-sucuri-block')}
+                            record={'publication':publication,'kind':kind,'status':response.status if response else None,'title':page.title()[:160],'after_browser_check_seconds':15 if response and response.status==403 else 0,'server':headers.get('server'),'cf_mitigated':headers.get('cf-mitigated'),'cf_ray':headers.get('cf-ray'),'x_security':headers.get('x-sucuri-block')}
                             print('CAMPAIGN_NETWORK_CHECK '+json.dumps(record),flush=True)
                         except Exception as error:print('CAMPAIGN_NETWORK_CHECK '+json.dumps({'publication':publication,'kind':kind,'error':type(error).__name__}),flush=True)
                         finally:page.close()
