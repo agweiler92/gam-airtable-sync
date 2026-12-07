@@ -10,4 +10,4 @@ COPY requirements-agent.txt ./
 RUN pip install -r requirements-agent.txt
 COPY gam_agent ./gam_agent
 COPY campaign-chat-config.json ./campaign-chat-config.json
-CMD ["xvfb-run", "-a", "-s", "-screen 0 1440x1100x24", "python", "-m", "gam_agent.chat_bootstrap"]
+CMD ["python", "-u", "-m", "gam_agent.chat_bootstrap"]

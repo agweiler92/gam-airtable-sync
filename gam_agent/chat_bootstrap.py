@@ -1,13 +1,15 @@
 """Wait for secure runtime setup before connecting the campaign worker."""
-import json,os,signal,tempfile,threading
+import json,os,signal,tempfile,threading,subprocess,time
 from pathlib import Path
 
 def main():
+    print('CAMPAIGN_BOOT Python worker started',flush=True)
     stop=threading.Event()
     for sig in (signal.SIGTERM,signal.SIGINT):signal.signal(sig,lambda *_:stop.set())
     if os.getenv('CAMPAIGN_SETUP_CHECK','false').lower()=='true':
         from .chat_probe import probe
-        probe()
+        try:probe()
+        except Exception as error:print('CAMPAIGN_CONNECTION_CHECK '+json.dumps({'startup':type(error).__name__}),flush=True)
         print('Read-only checks finished. Campaign processing remains disabled.',flush=True)
         while not stop.is_set():stop.wait(30)
         return
@@ -30,10 +32,25 @@ def main():
         with os.fdopen(fd,'w') as out:json.dump(value,out)
         os.environ['GOOGLE_APPLICATION_CREDENTIALS']=path
     else:path=None
+    display=None
     try:
+        if not os.getenv('DISPLAY'):
+            for number in range(99,110):
+                socket=Path('/tmp/.X11-unix/X'+str(number))
+                if socket.exists():continue
+                display=subprocess.Popen(['Xvfb',':'+str(number),'-screen','0','1440x1100x24','-nolisten','tcp','-ac'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                until=time.monotonic()+10
+                while not socket.exists() and display.poll() is None and time.monotonic()<until:time.sleep(.1)
+                if socket.exists():os.environ['DISPLAY']=':'+str(number);break
+                display.terminate();display.wait(timeout=3);display=None
+            if not display:raise RuntimeError('Virtual display could not start')
         from .chat_worker import main as worker_main
         worker_main()
     finally:
+        if display:
+            display.terminate()
+            try:display.wait(timeout=3)
+            except subprocess.TimeoutExpired:display.kill();display.wait()
         if path:Path(path).unlink(missing_ok=True)
 
 if __name__=='__main__':main()
