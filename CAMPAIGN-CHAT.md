@@ -28,3 +28,11 @@ SQLite journals, creative assets and capture manifests live under `/var/data/cam
 `python -m unittest discover -s agent_tests -q`
 
 Tests use fake GAM responses and temporary images. No live booking, OpenAI request or email is performed. Live credential and hosted Chrome checks remain to be completed after setup. Chrome runs under Xvfb in the Docker image; no Mac needs to remain open once hosted.
+
+## Optional Browserless screenshots
+
+To move preview rendering off the worker, save `BROWSERLESS_API_TOKEN` directly in Render and select `BROWSER_PROVIDER=browserless`. The default remains local Chrome. `BROWSERLESS_ENDPOINT` may select a standard secure regional Browserless endpoint; it must contain no token or extra parameters. The token is encoded at runtime and connection exceptions are redacted. GAM and OpenAI credentials are never sent to Browserless. Only the preview URL and its page/creative resources are opened there.
+
+The existing image verification, newsletter dismissal, page framing, PNG outputs, and private chat delivery are preserved. Remote captures open a fresh browser for each candidate URL and close it afterwards, rather than sharing a long session across multiple publications. Browserless service limits still apply; a slow page can exceed a trial session limit. This adapter does not automatically select proxies or additional services.
+
+For an explicit read-only test, keep `CAMPAIGN_WORKER_ENABLED=false`, configure existing creative IDs in the private `validation` configuration, and set `CAMPAIGN_BROWSERLESS_TEST=true`. This tests the first configured preview URL for each publication and returns verified images to the existing private validation report. It performs no AI extraction and no GAM campaign writes. Completed test runs do not repeat on restart; use `BROWSERLESS_TEST_RETRY=true` only for an intentional retry. Disable test mode after completion.

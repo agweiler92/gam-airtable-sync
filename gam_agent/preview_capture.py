@@ -188,6 +188,7 @@ def verified_slot(page,line,creative,asset_url,slot_id=None,verifier=None):
 def capture_page(browser,preview_url,requested_url,publication,line,creative,asset_url,out,index,headed=False,timezone_id='America/Los_Angeles',verifier=None):
     from .plan import normalize_url
     from .capture_support import dismiss_newsletters,load_full_page,save_page_images
+    from .browser_provider import provider_name
     normalize_url(preview_url)
     context=browser.new_context(viewport=VIEWPORT,timezone_id=timezone_id)
     page=context.new_page();paths=[];actions=[]
@@ -202,7 +203,7 @@ def capture_page(browser,preview_url,requested_url,publication,line,creative,ass
         page.on('requestfinished',remember_image)
     result={'publication':publication,'type':'placement_preview','line_item_id':line,'creative_id':creative,
       'requested_url':requested_url,'status':'not_observed','viewport':VIEWPORT.copy(),'attempted_at':now_iso(),
-      'capture_version':3,'overlay_actions':actions}
+      'capture_version':3,'browser_provider':provider_name(),'overlay_actions':actions}
     try:
         response=page.goto(preview_url,wait_until='domcontentloaded',timeout=45000)
         if response and response.status>=400:
@@ -240,7 +241,7 @@ def capture_page(browser,preview_url,requested_url,publication,line,creative,ass
     except Exception as exc:
         message=str(exc).splitlines()[0] if str(exc) else type(exc).__name__
         import re
-        message=re.sub(r'https?://[^\s]+','[URL]',message)[:300]
+        message=re.sub(r'(?:https?|wss?)://[^\s]+','[URL]',message)[:300]
         result.update(status='error',reason=message or 'Browser capture failed',error_type=type(exc).__name__);return result
     finally:
         for path in paths:path.unlink(missing_ok=True)
@@ -264,20 +265,22 @@ def capture_pools(config,line,creative,workdir,publications=None,plan_only=False
     previous=json.loads(prior_file.read_text()) if prior_file.exists() else []
     records={r['publication']:r for r in previous if r.get('line_item_id')==line and r.get('creative_id')==creative and r.get('type')=='placement_preview'}
     engine=None;owned_browser=None
+    from .browser_provider import launch_browser,close_browser,provider_name
+    remote_owned=browser is None and provider_name()=='browserless'
     try:
         gam=gam or PreviewGAM(config,line,creative)
         if browser is None:
             from playwright.sync_api import sync_playwright
             engine=sync_playwright().start()
-            options={'headless':not headed}
-            if browser_channel=='chrome':options['channel']='chrome'
-            owned_browser=engine.chromium.launch(**options);browser=owned_browser
+            owned_browser=launch_browser(engine,headed=headed,channel=browser_channel);browser=owned_browser
         verifier=None
         if page_capture is None:
             from .capture_support import CreativeImageVerifier,expected_creative_bytes
             data,source=expected_creative_bytes(gam,workdir,browser)
             verifier=CreativeImageVerifier(data,gam.asset_url)
         capture=page_capture or capture_page
+        if remote_owned:
+            close_browser(owned_browser);owned_browser=None;browser=None
         for index,publication in enumerate(selected):
             prior=records.get(publication)
             if not force and prior and prior.get('status')=='captured' and (page_capture is not None or prior.get('capture_version',0)>=2) and prior.get('requested_url') in orders[publication] and all(Path(prior.get(k,'')).is_file() for k in ('ad_image','page_image')):
@@ -287,10 +290,16 @@ def capture_pools(config,line,creative,workdir,publications=None,plan_only=False
                 print(publication+': trying '+page_url,flush=True)
                 try:
                     preview_url=gam.preview_url(page_url)
-                    attempt=capture(browser,preview_url,page_url,publication,line,creative,gam.asset_url,out,index,timezone_id=config['timezone'],verifier=verifier)
+                    if remote_owned:
+                        owned_browser=launch_browser(engine,headed=headed,channel=browser_channel);browser=owned_browser
+                    try:
+                        attempt=capture(browser,preview_url,page_url,publication,line,creative,gam.asset_url,out,index,timezone_id=config['timezone'],verifier=verifier)
+                    finally:
+                        if remote_owned and owned_browser:
+                            close_browser(owned_browser);owned_browser=None;browser=None
                 except Exception as exc:
                     attempt={'publication':publication,'type':'placement_preview','line_item_id':line,'creative_id':creative,'requested_url':page_url,
-                             'status':'error','reason':'GAM preview URL generation failed','error_type':type(exc).__name__}
+                             'status':'error','reason':'Preview URL or browser capture failed','error_type':type(exc).__name__}
                 attempts.append({k:attempt[k] for k in ('requested_url','status','reason','error_type') if k in attempt})
                 result=attempt
                 if attempt['status']=='captured':
@@ -301,7 +310,7 @@ def capture_pools(config,line,creative,workdir,publications=None,plan_only=False
         return [records[p] for p in selected]
     finally:
         choices.close()
-        if owned_browser:owned_browser.close()
+        if owned_browser:close_browser(owned_browser)
         if engine:engine.stop()
 
 def main():

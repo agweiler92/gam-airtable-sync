@@ -8,6 +8,7 @@ from .chat_worker import Site,public_plan,summary
 from .campaign_chat import inspect_asset,extract_campaign,validate_campaign,line_payload
 from .preview_capture import PreviewGAM,capture_pools,write_json
 from .capture_support import expected_creative_bytes
+from .browser_provider import launch_browser,close_browser
 
 class ReadOnlyGAM(GAM):
     def service(self,name):
@@ -36,9 +37,9 @@ def run_validation():
         print('CAMPAIGN_VALIDATION downloading existing creative',flush=True)
         from playwright.sync_api import sync_playwright
         with sync_playwright() as engine:
-            browser=engine.chromium.launch(channel='chrome',headless=False)
+            browser=launch_browser(engine,headed=True)
             try:data,_=expected_creative_bytes(PreviewGAM(cfg,line_id,creative_id),root,browser)
-            finally:browser.close()
+            finally:close_browser(browser)
         path=root/'validation-assets'/(run_id+'.image');path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         asset=inspect_asset(path,str(uuid.uuid5(uuid.NAMESPACE_URL,run_id+':creative')),'validation-creative.gif')
         now=datetime.now(ZoneInfo(cfg['timezone']));start=(now.date()+timedelta(days=7)).isoformat();end=(now.date()+timedelta(days=20)).isoformat()
@@ -93,7 +94,7 @@ def network_diagnostics():
             print('CAMPAIGN_PREVIEW_LINK '+json.dumps({'publication':publication,'url':preview.preview_url(pool[0])}),flush=True)
         return
     with sync_playwright() as engine:
-        browser=engine.chromium.launch(channel='chrome',headless=False)
+        browser=launch_browser(engine,headed=True)
         try:
             context=browser.new_context(viewport={'width':1440,'height':1100})
             try:
@@ -115,4 +116,4 @@ def network_diagnostics():
                         except Exception as error:print('CAMPAIGN_NETWORK_CHECK '+json.dumps({'publication':publication,'kind':kind,'error':type(error).__name__}),flush=True)
                         finally:page.close()
             finally:context.close()
-        finally:browser.close()
+        finally:close_browser(browser)
