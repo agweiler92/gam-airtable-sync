@@ -15,3 +15,11 @@ keys/
 # Google Cloud SDK
 google-cloud-sdk/
 google-cloud-cli-linux-x86_64.tar.gz
+
+# Campaign worker runtime data and credentials
+agent-data/
+.env.*
+*oauth-client*.json
+*gmail-token*.json
+service-account*.json
+chat-inventory-catalog.json

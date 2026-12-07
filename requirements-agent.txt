@@ -1,0 +1,4 @@
+googleads
+Pillow>=11,<14
+playwright>=1.50,<2
+certifi

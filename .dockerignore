@@ -1,0 +1,14 @@
+**/.git
+**/.venv*
+**/__pycache__
+**/*.pyc
+agent-data
+**/agent-data
+.env
+.env.*
+*oauth-client*.json
+*gmail-token*.json
+service-account*.json
+keys
+upload
+output
