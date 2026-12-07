@@ -5,6 +5,12 @@ from pathlib import Path
 def main():
     stop=threading.Event()
     for sig in (signal.SIGTERM,signal.SIGINT):signal.signal(sig,lambda *_:stop.set())
+    if os.getenv('CAMPAIGN_SETUP_CHECK','false').lower()=='true':
+        from .chat_probe import probe
+        probe()
+        print('Read-only checks finished. Campaign processing remains disabled.',flush=True)
+        while not stop.is_set():stop.wait(30)
+        return
     last=None
     while not stop.is_set():
         missing=[]
