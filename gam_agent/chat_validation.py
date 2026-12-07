@@ -117,3 +117,15 @@ def network_diagnostics():
                         finally:page.close()
             finally:context.close()
         finally:close_browser(browser)
+
+
+def export_validation_link():
+    from urllib.parse import urlencode
+    cfg=json.loads(os.environ['CAMPAIGN_CONFIG_JSON']);v=cfg['validation']
+    site=Site(os.environ['CAMPAIGN_SITE_URL'],os.environ['CAMPAIGN_SITE_SERVICE_TOKEN'])
+    run_id=str(uuid.UUID(v['run_id']))
+    report=site.json('POST','/validation',json={'id':run_id,'owner':str(uuid.UUID(v['owner']))})
+    token=report['report_access_token']
+    if not isinstance(token,str) or len(token)!=64:raise ValueError('Invalid validation report link')
+    url=os.environ['CAMPAIGN_SITE_URL'].rstrip('/')+'/#'+urlencode({'validation':run_id,'access':token})
+    print('CAMPAIGN_VALIDATION_REPORT_LINK '+json.dumps({'url':url}),flush=True)

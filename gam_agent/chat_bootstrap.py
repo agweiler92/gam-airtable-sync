@@ -31,6 +31,10 @@ def main():
         print('Read-only checks finished. Campaign processing remains disabled.',flush=True)
         while not stop.is_set():stop.wait(30)
         return
+    if os.getenv('CAMPAIGN_VALIDATION_LINK_EXPORT','false').lower()=='true':
+        from .chat_validation import export_validation_link
+        try:export_validation_link()
+        except Exception as error:print('CAMPAIGN_REPORT_LINK_ERROR '+type(error).__name__,flush=True)
     last=None
     while not stop.is_set():
         missing=[]
