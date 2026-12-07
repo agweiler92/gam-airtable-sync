@@ -87,6 +87,11 @@ def run_validation():
 def network_diagnostics():
     from playwright.sync_api import sync_playwright
     config=json.loads(os.environ['CAMPAIGN_CONFIG_JSON']);v=config['validation']
+    if os.getenv('CAMPAIGN_PREVIEW_LINKS_ONLY','false').lower()=='true':
+        preview=PreviewGAM(config,int(v['line_item_id']),int(v['creative_id']))
+        for publication,pool in config['preview_url_pools'].items():
+            print('CAMPAIGN_PREVIEW_LINK '+json.dumps({'publication':publication,'url':preview.preview_url(pool[0])}),flush=True)
+        return
     with sync_playwright() as engine:
         browser=engine.chromium.launch(channel='chrome',headless=False)
         try:
