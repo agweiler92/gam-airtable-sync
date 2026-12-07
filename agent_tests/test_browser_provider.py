@@ -1,7 +1,7 @@
 import contextlib,io,os,tempfile,types,unittest
 from unittest.mock import MagicMock,patch
 from urllib.parse import parse_qs,urlsplit
-from gam_agent.browser_provider import launch_browser,browserless_endpoint,close_browser,BrowserConnectionError
+from gam_agent.browser_provider import launch_browser,browserless_endpoint,close_browser,open_preview_page,wait_for_browser_check,BrowserConnectionError
 
 
 class BrowserProviderTests(unittest.TestCase):
@@ -47,6 +47,24 @@ class BrowserProviderTests(unittest.TestCase):
         browser=MagicMock();browser.close.side_effect=RuntimeError('session token must not appear')
         close_browser(browser)
         browser.close.assert_called_once()
+
+    def test_remote_preview_uses_managed_default_context(self):
+        browser=MagicMock();context=MagicMock();browser.contexts=[context]
+        with patch.dict(os.environ,{'BROWSER_PROVIDER':'browserless'}):
+            actual,page,owned=open_preview_page(browser,viewport={'width':1440,'height':1100},timezone_id='America/Los_Angeles')
+        self.assertIs(actual,context);self.assertFalse(owned)
+        page.set_viewport_size.assert_called_once_with({'width':1440,'height':1100})
+        browser.new_context.assert_not_called()
+
+    def test_browser_check_can_settle_but_other_errors_are_held(self):
+        page=MagicMock();page.title.return_value='Checking your browser...'
+        self.assertTrue(wait_for_browser_check(page,types.SimpleNamespace(status=403)))
+        page.wait_for_function.assert_called_once()
+        page.wait_for_function.side_effect=TimeoutError('still blocked')
+        self.assertFalse(wait_for_browser_check(page,types.SimpleNamespace(status=403)))
+        page.reset_mock();page.title.return_value='Access denied'
+        self.assertFalse(wait_for_browser_check(page,types.SimpleNamespace(status=403)))
+        page.wait_for_function.assert_not_called()
 
     def test_each_remote_candidate_has_a_fresh_closed_session(self):
         from gam_agent.preview_capture import capture_pools

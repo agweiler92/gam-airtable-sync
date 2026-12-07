@@ -50,3 +50,29 @@ def close_browser(browser):
         # Cleanup after a timed-out remote session must not leak its endpoint
         # or mask an existing capture/verification result.
         pass
+
+
+def open_preview_page(browser, *, viewport, timezone_id):
+    # Browserless recommends its default context so the managed session's
+    # launch settings survive. A fresh session is used for each preview URL.
+    if provider_name() == 'browserless' and browser.contexts:
+        context = browser.contexts[0]
+        page = context.new_page()
+        page.set_viewport_size(viewport)
+        return context, page, False
+    context = browser.new_context(viewport=viewport, timezone_id=timezone_id)
+    return context, context.new_page(), True
+
+
+def wait_for_browser_check(page, response):
+    if not response or response.status < 400:
+        return True
+    if response.status != 403 or 'checking your browser' not in page.title().lower():
+        return False
+    try:
+        # Let the site's normal JavaScript browser check finish. The creative
+        # still has to pass the unchanged image and visibility checks later.
+        page.wait_for_function("document.title && !document.title.toLowerCase().includes('checking your browser')", timeout=15000)
+        return True
+    except Exception:
+        return False

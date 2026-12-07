@@ -188,10 +188,10 @@ def verified_slot(page,line,creative,asset_url,slot_id=None,verifier=None):
 def capture_page(browser,preview_url,requested_url,publication,line,creative,asset_url,out,index,headed=False,timezone_id='America/Los_Angeles',verifier=None):
     from .plan import normalize_url
     from .capture_support import dismiss_newsletters,load_full_page,save_page_images
-    from .browser_provider import provider_name
+    from .browser_provider import provider_name,open_preview_page,wait_for_browser_check
     normalize_url(preview_url)
-    context=browser.new_context(viewport=VIEWPORT,timezone_id=timezone_id)
-    page=context.new_page();paths=[];actions=[]
+    context,page,owned_context=open_preview_page(browser,viewport=VIEWPORT,timezone_id=timezone_id)
+    paths=[];actions=[]
     if verifier is not None:
         def remember_image(request):
             from urllib.parse import urlsplit
@@ -206,8 +206,10 @@ def capture_page(browser,preview_url,requested_url,publication,line,creative,ass
       'capture_version':3,'browser_provider':provider_name(),'overlay_actions':actions}
     try:
         response=page.goto(preview_url,wait_until='domcontentloaded',timeout=45000)
-        if response and response.status>=400:
+        result['navigation_http_status']=response.status if response else None
+        if not wait_for_browser_check(page,response):
             result.update(status='error',reason='Publication page returned HTTP '+str(response.status));return result
+        result['page_title']=page.title()[:180]
         if page_host(page.url)!=page_host(requested_url):
             result.update(status='error',reason='Preview redirected to a different publication host');return result
         page.wait_for_timeout(4000)
@@ -245,7 +247,8 @@ def capture_page(browser,preview_url,requested_url,publication,line,creative,ass
         result.update(status='error',reason=message or 'Browser capture failed',error_type=type(exc).__name__);return result
     finally:
         for path in paths:path.unlink(missing_ok=True)
-        context.close()
+        if owned_context:context.close()
+        else:page.close()
 
 def capture_pools(config,line,creative,workdir,publications=None,plan_only=False,headed=False,gam=None,page_capture=None,browser=None,browser_channel="chrome",force=False):
     pools=config.get('preview_url_pools',{})

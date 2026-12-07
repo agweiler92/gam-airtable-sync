@@ -18,21 +18,24 @@ def run_browserless_test():
     site=Site(os.environ['CAMPAIGN_SITE_URL'],os.environ['CAMPAIGN_SITE_SERVICE_TOKEN'])
     job=site.json('POST','/validation',json={'id':run_id,'owner':owner})['job']
     results=copy.deepcopy(job.get('results') or {})
-    if results.get('browserless_test_finished') and os.getenv('BROWSERLESS_TEST_RETRY','false').lower()!='true':
+    test_id=os.getenv('BROWSERLESS_TEST_ID','initial')
+    if results.get('browserless_test_finished') and results.get('browserless_test_id','initial')==test_id and os.getenv('BROWSERLESS_TEST_RETRY','false').lower()!='true':
         print('BROWSERLESS_TEST already finished; explicit retry required',flush=True)
         return
-    results.update(validation=True,gam_writes=0,browserless_test_finished=False,browserless_attempts=[])
+    results.update(validation=True,gam_writes=0,browserless_test_id=test_id,browserless_test_finished=False,browserless_attempts=[])
     results.setdefault('screenshots',[]);results.setdefault('capture_failures',[])
     site.patch(job,'capturing',results=results,message='Testing existing GAM creative previews in Browserless. No campaign will be created or activated.')
     for publication,pool in cfg['preview_url_pools'].items():
         # One URL and one fresh browser per publication fits a short trial
         # session. Full URL-pool retries remain available in normal capture.
-        single=copy.deepcopy(cfg);single['preview_url_pools']={publication:[pool[0]]}
+        test_url=v.get('preview_test_urls',{}).get(publication,pool[0])
+        if test_url not in pool:raise ValueError('Test URL must belong to the configured publication pool')
+        single=copy.deepcopy(cfg);single['preview_url_pools']={publication:[test_url]}
         try:
             capture=capture_pools(single,line_id,creative_id,root,publications=[publication],force=True)[0]
         except Exception as error:
             capture={'status':'error','reason':'Browserless capture could not complete','error_type':type(error).__name__}
-        attempt={k:capture[k] for k in ('status','reason','error_type','verification') if k in capture}
+        attempt={k:capture[k] for k in ('status','reason','error_type','verification','navigation_http_status','page_title','verification_details') if k in capture}
         attempt['publication']=publication
         results['browserless_attempts'].append(attempt)
         results['capture_failures']=[f for f in results['capture_failures'] if f['publication']!=publication]
