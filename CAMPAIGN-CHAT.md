@@ -2,7 +2,7 @@
 
 The private intake URL is configured only in the Render runtime environment, as `CAMPAIGN_SITE_URL`.
 
-This separate background worker adds general image/GIF campaign planning, new orders and line items, creative uploads, activation and verified on-site placement previews. It does not change the existing GAM-to-Airtable reporting code or workflow. Standard, Price Priority, Sponsorship and House display bookings are supported. New advertisers require an explicit request. Video, HTML5, native and advanced targeting require additional support. General campaigns do not inherit Red Oak's rate, impression goal, order, or two-week flight.
+This separate background worker adds general image/GIF campaign planning, new orders and line items, creative uploads, activation and verified on-site placement previews. It does not change the existing GAM-to-Airtable reporting code or workflow. Standard, Price Priority, Sponsorship and House display bookings are supported. New advertisers require an explicit request. Video, HTML5, native and advanced targeting require additional support. General campaigns use editable Cityside defaults: $8 USD CPM, publication names for line-item names, one shared destination URL, and one shared impression goal across creatives/publications. Advertiser, order, impression quantity and flight dates remain explicit; there is no default two-week flight.
 
 ## Deployment and secrets
 
@@ -42,3 +42,11 @@ Browserless captures use the managed session's default browser context, retainin
 The managed browser launches with a 1440 by 1100 desktop viewport, ad blocking disabled, and a session limit below two minutes. Set `BROWSERLESS_BROWSER_MODE=standard`, `chrome`, or `stealth` explicitly to choose the browser route; the default is standard. No proxy is enabled by this adapter. Mode changes must be tested against actual rendered creatives before production use.
 
 To retry one publication without replacing other successful images, set `BROWSERLESS_TEST_PUBLICATION` to one configured publication name. `BROWSERLESS_TEST_ALL_PAGES=true` enables the normal randomized fallback pool instead of testing a single URL. Use a new test ID for each deliberate retry, then disable test mode when finished.
+
+## Default output: GAM preview links
+
+`CAMPAIGN_PROOF_MODE=preview_links` is the default. After booking, the worker calls GAM's native preview-URL API and returns a minimum edge cover of creatives and eligible publications: every creative and size appears at least once, and every selected publication appears at least once. It does not generate every creative/publication combination. Choices are randomized from the private publication URL pools and persisted for stable retries. Preview coverage and individual generation failures are recorded separately. Links establish no claim that the creative was rendered or live delivery verified. Mobile banners may need the matching browser viewport.
+
+Normal preview-link requests launch no browser and make no Browserless requests. Historical screenshot reports remain available. Explicit legacy `CAMPAIGN_PROOF_MODE=screenshots` retains the existing capture pipeline when needed. The Site form composes an explicit readable brief, while prompt requests receive the same editable defaults in extraction and deterministic validation. Explicit values, per-creative destination overrides, and separate goals are preserved.
+
+Completed campaign conversations offer Generate preview links. This owner-authorized action queues only the proof step for the existing GAM IDs, bypassing extraction and booking. The worker reads the saved plan and returns fresh links; it never creates another order, line item or creative for that refresh.

@@ -129,3 +129,19 @@ def export_validation_link():
     if not isinstance(token,str) or len(token)!=64:raise ValueError('Invalid validation report link')
     url=os.environ['CAMPAIGN_SITE_URL'].rstrip('/')+'/#'+urlencode({'validation':run_id,'access':token})
     print('CAMPAIGN_VALIDATION_REPORT_LINK '+json.dumps({'url':url}),flush=True)
+
+
+def check_preview_links():
+    from .preview_links import generate_preview_links
+    cfg=json.loads(os.environ['CAMPAIGN_CONFIG_JSON']);v=cfg['validation']
+    site=Site(os.environ['CAMPAIGN_SITE_URL'],os.environ['CAMPAIGN_SITE_SERVICE_TOKEN'])
+    job=site.json('POST','/validation',json={'id':str(uuid.UUID(v['run_id'])),'owner':str(uuid.UUID(v['owner']))})['job']
+    gam=ReadOnlyGAM(cfg);art=gam.one('CreativeService','getCreativesByStatement','WHERE id = '+str(int(v['creative_id'])))
+    sites=list(cfg['preview_url_pools']);asset={'width':int(art['size']['width']),'height':int(art['size']['height'])}
+    plan={'line_items':[{'sites':sites,'creatives':[{'asset_id':'existing','asset':asset}]}]}
+    booked={'line_items':[{'id':int(v['line_item_id']),'sites':sites,'creatives':[{'id':int(v['creative_id']),'asset_id':'existing','name':art['name']}]}]}
+    links=generate_preview_links(plan,booked,cfg,Path(os.environ['AGENT_WORKDIR'])/'preview-link-validation',gam)
+    results=copy.deepcopy(job.get('results') or {});results.update(links)
+    results['preview_link_test_gam_writes']=0
+    site.patch(job,'draft' if links['preview_coverage']['complete'] else 'partial',results=results,message='Preview-link test finished: '+str(len(links['preview_links']))+' native GAM preview URLs returned for an existing creative. No GAM objects were created or changed. New campaign requests return preview links without automatic screenshots.')
+    print('CAMPAIGN_PREVIEW_LINK_TEST_RESULT '+json.dumps({'links':len(links['preview_links']),'coverage':links['preview_coverage'],'gam_writes':0}),flush=True)

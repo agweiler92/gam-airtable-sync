@@ -10,6 +10,7 @@ from .campaign_chat import NeedsInput,extract_campaign,inspect_asset,validate_ca
 from .gam import GAM
 from .state import Journal
 from .preview_capture import capture_pools,write_json
+from .preview_links import generate_preview_links
 
 class SiteError(RuntimeError):
     def __init__(self,status):self.status=status;super().__init__('Private campaign site returned HTTP '+str(status))
@@ -105,7 +106,7 @@ class Worker:
                     if len(data)>10*1024*1024:raise NeedsInput(['Creative exceeds 10 MB: '+asset['name']])
                     path.write_bytes(data)
                 assets.append(inspect_asset(path,asset['id'],asset['name']))
-            version=hashlib.sha256(json.dumps(job['messages'],sort_keys=True).encode()).hexdigest()
+            version=hashlib.sha256(('cityside-defaults-v2:'+json.dumps(job['messages'],sort_keys=True)).encode()).hexdigest()
             cache=self.root/'chat-extractions'/(job['id']+'-'+version+'.json')
             if cache.exists():extraction=json.loads(cache.read_text())
             else:extraction=self.extractor(job,assets,self.config);write_json(cache,extraction)
@@ -124,11 +125,19 @@ class Worker:
         if job['status']=='booking':
             result=book_campaign(plan,self.config,self.journal,self.gam)
             write_json(self.root/'chat-results'/(job['id']+'.json'),result)
-            self.site.patch(job,'capturing',results=result,message='GAM objects created. I am checking the creative on the targeted publications and capturing placement previews.')
+            self.site.patch(job,'capturing',results=result,message='GAM objects created. I am preparing the publication preview links.')
             job['status']='capturing';job['results']=result
         result=job.get('results')
         if not result:result=json.loads((self.root/'chat-results'/(job['id']+'.json')).read_text())
-        result=copy.deepcopy(result);result['screenshots']=[];result['capture_failures']=[]
+        result=copy.deepcopy(result)
+        if job.get('proof_mode',os.getenv('CAMPAIGN_PROOF_MODE','preview_links'))=='preview_links':
+            result.update(generate_preview_links(plan,result,self.config,self.root,self.gam))
+            result['proof_mode']='preview_links'
+            complete=result['preview_coverage']['complete'] and not result['preview_failures']
+            statuses='\n'.join(l['name']+': line item '+str(l['id'])+', GAM status '+l.get('delivery_status','UNKNOWN') for l in result['line_items'])
+            self.site.patch(job,'complete' if complete else 'partial',results=result,message='Campaign booking complete.\n'+statuses+'\n\n'+str(len(result['preview_links']))+' GAM preview link(s) are attached below.'+(' These cover every creative, uploaded size, and selected publication.' if complete else '\nPreview coverage is incomplete; see the coverage details.')+'\nScreenshots were not requested. These are GAM preview URLs; appearance and normal live delivery have not been verified. Future-dated campaigns begin on their scheduled dates.')
+            self.forget();return
+        result['screenshots']=[];result['capture_failures']=[]
         for line in result['line_items']:
             sites=list(self.config['preview_url_pools']) if 'run_of_network' in line['sites'] else line['sites']
             for creative in line['creatives']:

@@ -56,7 +56,11 @@ def main():
     else:path=None
     display=None
     try:
-        if not os.getenv('DISPLAY'):
+        if os.getenv('CAMPAIGN_PREVIEW_LINK_CHECK','false').lower()=='true':
+            from .chat_validation import check_preview_links
+            try:check_preview_links()
+            except Exception as error:print('CAMPAIGN_PREVIEW_LINK_CHECK_ERROR '+type(error).__name__,flush=True)
+        if not os.getenv('DISPLAY') and os.getenv('CAMPAIGN_PROOF_MODE','preview_links')=='screenshots' and os.getenv('BROWSER_PROVIDER','local')=='local':
             for number in range(99,110):
                 socket=Path('/tmp/.X11-unix/X'+str(number))
                 if socket.exists():continue

@@ -23,6 +23,8 @@ services:
         value: dry-run
       - key: CAMPAIGN_WORKER_ENABLED
         value: "false"
+      - key: CAMPAIGN_PROOF_MODE
+        value: preview_links
       - key: OPENAI_MODEL
         value: gpt-4.1-mini
 

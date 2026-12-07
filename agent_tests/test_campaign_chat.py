@@ -1,4 +1,4 @@
-import copy,hashlib,json,tempfile,unittest
+import copy,hashlib,json,os,tempfile,unittest
 from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
@@ -30,6 +30,7 @@ class GAM:
   if self.fail:raise RuntimeError('simulated lost provider response')
   return {'id':800+len(self.calls)}
  def associate(self,*args):self.calls.append(('associate',args))
+ def getPreviewUrl(self,line,creative,page):return page+'?google_preview=test&creativeId='+str(creative)
  def performLineItemAction(self,*args):self.calls.append(('line_action',args))
  def performOrderAction(self,*args):self.calls.append(('order_action',args))
  def createOrders(self,p):self.calls.append(('order',p));return [{'id':999}]
@@ -43,6 +44,18 @@ class ChatTests(unittest.TestCase):
  def test_general_campaign_has_no_red_oak_defaults_and_keeps_paths(self):
   p=self.valid();self.assertEqual(p['status'],'ready');l=p['line_items'][0];self.assertEqual(l['impressions'],50000);self.assertEqual(l['creatives'][0]['asset']['path'],self.asset['path']);self.assertNotIn('path',public_plan(p)['line_items'][0]['creatives'][0]['asset'])
   payload=line_payload(l,456,'key',['77'],CONFIG);self.assertEqual(payload['costPerUnit']['microAmount'],12500000);self.assertEqual(payload['creativePlaceholders'][0]['size']['width'],728)
+ def test_defaults_fill_rate_name_and_shared_url_without_multiplying_goal(self):
+  line=self.raw['line_items'][0];line.update(cpm=None,currency=None,name='')
+  self.raw['shared_destination_url']='https://example.org/shared'
+  line['creatives']=[{'asset_id':self.asset['id'],'destination_url':''}]
+  p=self.valid();self.assertEqual(p['status'],'ready');line=p['line_items'][0]
+  self.assertEqual((line['cpm'],line['currency'],line['name']),(8,'USD','Example News'))
+  self.assertEqual(line['creatives'][0]['destination_url'],'https://example.org/shared')
+  self.assertEqual(line['impressions'],50000)
+ def test_explicit_zero_rate_name_and_creative_url_override_are_preserved(self):
+  self.raw['shared_destination_url']='https://example.org/shared';line=self.raw['line_items'][0];line.update(cpm=0,name='Custom name')
+  p=self.valid();self.assertEqual(p['line_items'][0]['cpm'],0);self.assertEqual(p['line_items'][0]['name'],'Custom name')
+  self.assertEqual(p['line_items'][0]['creatives'][0]['destination_url'],'https://example.org/events')
  def test_impression_goal_is_shared_across_creatives(self):
   self.raw['line_items'][0]['creatives']*=2;p=self.valid();self.assertEqual(line_payload(p['line_items'][0],456,'k',['77'],CONFIG)['primaryGoal']['units'],50000)
  def test_missing_terms_and_unknown_site_hold_before_writes(self):
@@ -111,9 +124,39 @@ class ChatTests(unittest.TestCase):
    def json(inner,*args,**kw):return {'id':'uploaded'}
   def capture(*args,**kw):return [{'publication':'Example News','status':'captured','page_image':a['path'],'ad_image':a['path'],'full_page_image':a['path']}]
   site=FakeSite();g=GAM();w=Worker(CONFIG,self.root,site,g,mode='live',extractor=lambda *_:self.raw,capture=capture)
-  try:w.process(j)
+  try:
+   with patch.dict(os.environ,{'CAMPAIGN_PROOF_MODE':'screenshots'}):w.process(j)
   finally:w.journal.db.close()
   self.assertEqual([p[0] for p in site.patches],['booking','capturing','complete']);result=site.patches[-1][1]['results'];self.assertEqual(result['line_items'][0]['id'],700);self.assertTrue(result['screenshots'][0]['page_asset_id'])
+
+ def test_live_booking_returns_preview_links_without_calling_capture(self):
+  a=self.asset
+  class FakeSite:
+   def __init__(self):self.patches=[]
+   def patch(self,j,status,**kw):self.patches.append((status,kw))
+   def call(self,*args):
+    from types import SimpleNamespace
+    return SimpleNamespace(content=Path(a['path']).read_bytes())
+  site=FakeSite();g=GAM();w=Worker(CONFIG,self.root,site,g,mode='live',extractor=lambda *_:self.raw,capture=lambda *a,**k:self.fail('Screenshot capture must not run'))
+  try:
+   with patch.dict(os.environ,{'CAMPAIGN_PROOF_MODE':'preview_links'}):w.process(self.job)
+  finally:w.journal.db.close()
+  self.assertEqual(site.patches[-1][0],'complete');result=site.patches[-1][1]['results']
+  self.assertEqual(len(result['preview_links']),1);self.assertTrue(result['preview_coverage']['complete'])
+  self.assertNotIn('screenshots',result)
+
+ def test_existing_booking_preview_refresh_never_books_again(self):
+  class FakeSite:
+   def __init__(self):self.patches=[]
+   def patch(self,j,status,**kw):self.patches.append((status,kw))
+  site=FakeSite();g=GAM();w=Worker(CONFIG,self.root,site,g,mode='live')
+  saved=self.root/'chat-plans'/(self.job['id']+'.json');saved.parent.mkdir();saved.write_text(json.dumps(self.valid()))
+  request=copy.deepcopy(self.job);request.update(status='capturing',proof_mode='preview_links',results={'line_items':[{'id':700,'name':'Already booked','sites':['Example News'],'creatives':[{'id':800,'asset_id':self.asset['id'],'name':'Existing ad'}]}]})
+  try:
+   with patch('gam_agent.chat_worker.book_campaign') as book:
+    w.process(request);book.assert_not_called()
+  finally:w.journal.db.close()
+  self.assertEqual(g.calls,[]);self.assertEqual(site.patches[-1][0],'complete')
 
 if __name__=='__main__':unittest.main()
 
