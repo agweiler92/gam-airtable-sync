@@ -1,0 +1,28 @@
+# Separate background worker. Original GAM → Airtable reporting is unchanged.
+# Setup mode starts without credentials; configure runtime secrets before enabling.
+services:
+  - type: worker
+    name: cityside-campaign-chat-worker
+    runtime: docker
+    plan: 1c-2g
+    region: oregon
+    dockerfilePath: ./Dockerfile.chat
+    dockerContext: .
+    numInstances: 1
+    autoDeployTrigger: 'off'
+    disk:
+      name: campaign-chat-state
+      mountPath: /var/data
+      sizeGB: 5
+    envVars:
+      - key: AGENT_WORKDIR
+        value: /var/data/campaign-chat
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/service-account.json
+      - key: AGENT_MODE
+        value: dry-run
+      - key: CAMPAIGN_WORKER_ENABLED
+        value: "false"
+      - key: OPENAI_MODEL
+        value: gpt-4.1-mini
+
