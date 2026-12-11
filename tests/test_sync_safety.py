@@ -131,6 +131,15 @@ class PlanAndWriteGateTests(unittest.TestCase):
         )
         self.assertEqual(plan, [])
 
+    def test_skips_static_user_excluded_order_names_without_notes(self):
+        plan = self.plan(
+            [
+                make_order("4274856713", display_name="UT | December 2026"),
+                make_order("4274545913", display_name="VR | December 2026"),
+            ]
+        )
+        self.assertEqual(plan, [])
+
     def test_rejects_duplicate_source_ids_before_returning_plan(self):
         with self.assertRaisesRegex(SyncSafetyError, "Duplicate GAM Order ID"):
             self.plan([make_order("123"), make_order("123")])
