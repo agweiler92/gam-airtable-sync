@@ -6,6 +6,9 @@ import re
 _ORDER_RESOURCE = re.compile(
     r"^networks/(?P<network>[1-9][0-9]*)/orders/(?P<order>[1-9][0-9]*)$"
 )
+SYNC_EXCLUSION_NOTE_PREFIX = (
+    "Excluded from GAM sync per user confirmation:"
+)
 
 
 class SyncSafetyError(ValueError):
@@ -70,6 +73,18 @@ def index_existing_records(records):
     return existing
 
 
+def excluded_order_names(records):
+    """Return order names explicitly marked as excluded by the user."""
+    excluded = set()
+    for record in records:
+        fields = record.get("fields", {})
+        order_name = fields.get("Order Name")
+        note = str(fields.get("Notes", ""))
+        if order_name and note.startswith(SYNC_EXCLUSION_NOTE_PREFIX):
+            excluded.add(order_name)
+    return excluded
+
+
 def build_sync_plan(
     orders,
     existing,
@@ -78,13 +93,19 @@ def build_sync_plan(
     cutoff_date,
     network_code=None,
     advertiser_resolver,
+    excluded_order_names=(),
 ):
     """Build and validate every create/update before the caller writes anything."""
     plan = []
     seen_ids = set()
+    excluded_order_names = set(excluded_order_names)
 
     for order in orders:
         if getattr(order, "archived", False):
+            continue
+
+        display_name = getattr(order, "display_name", None)
+        if display_name in excluded_order_names:
             continue
 
         start_time = getattr(order, "start_time", None)
@@ -109,7 +130,6 @@ def build_sync_plan(
                 f"GAM order {order_id} is missing its end time; refusing to sync."
             )
 
-        display_name = getattr(order, "display_name", None)
         if not display_name:
             raise SyncSafetyError(
                 f"GAM order {order_id} is missing its display name; refusing to sync."
