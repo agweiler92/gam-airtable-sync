@@ -2,6 +2,8 @@ from collections import defaultdict
 
 from google.ads import admanager_v1
 
+from site_mapping import publication_site_from_report_dimensions
+
 
 # Saved GAM report definition
 REPORT_NAME = (
@@ -102,6 +104,15 @@ def get_order_reporting():
                     2
                 ].string_value
             )
+            top_level_ad_unit_name = (
+                row.dimension_values[3].string_value
+                if len(row.dimension_values) > 3
+                else ""
+            )
+            publication_site = publication_site_from_report_dimensions(
+                placement_name,
+                top_level_ad_unit_name,
+            )
 
             # Metrics:
             #
@@ -125,17 +136,8 @@ def get_order_reporting():
             # Save only the three Cityside
             # publication placement names.
 
-            if placement_name in {
-                "Berkeleyside",
-                "The Oaklandside",
-                "Richmondside",
-            }:
-
-                order_data[
-                    order_id
-                ]["sites"].add(
-                    placement_name
-                )
+            if publication_site:
+                order_data[order_id]["sites"].add(publication_site)
 
             # Count delivery from every report
             # row, including rows with blank
