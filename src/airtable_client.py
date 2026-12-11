@@ -5,7 +5,7 @@ from config import (
     AIRTABLE_BASE_ID,
     AIRTABLE_TABLE,
 )
-from sync_safety import index_existing_records
+from sync_safety import excluded_order_names, index_existing_records
 
 api = Api(AIRTABLE_PAT)
 
@@ -27,10 +27,12 @@ def load_existing_orders():
     print(f"Airtable returned {len(records)} total records.")
 
     existing = index_existing_records(records)
+    excluded_names = excluded_order_names(records)
 
     print(f"Loaded {len(existing)} records with a GAM Order ID.")
+    print(f"Loaded {len(excluded_names)} GAM-excluded orders.")
 
-    return existing
+    return existing, excluded_names
 
 
 def create_campaign(fields):

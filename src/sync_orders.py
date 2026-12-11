@@ -22,7 +22,7 @@ CUTOFF_DATE = datetime(
 
 def sync_orders(*, apply=False):
     """Read and preflight the complete sync before any Airtable writes."""
-    existing = load_existing_orders()
+    existing, excluded_order_names = load_existing_orders()
 
     print("Loading Google Ad Manager reporting data...")
     reporting = get_order_reporting()
@@ -39,6 +39,7 @@ def sync_orders(*, apply=False):
         cutoff_date=CUTOFF_DATE,
         network_code="5391017",
         advertiser_resolver=get_advertiser_name,
+        excluded_order_names=excluded_order_names,
     )
 
     return execute_sync_plan(

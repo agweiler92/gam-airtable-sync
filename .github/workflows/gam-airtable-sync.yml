@@ -2,8 +2,8 @@ name: GAM Airtable Sync
 
 on:
   schedule:
-    # Runs daily at 6:00 AM Pacific (13:00 UTC during daylight saving time)
-    - cron: "0 13 * * *"
+    # Runs Mondays at 13:00 UTC (5:00 AM PST / 6:00 AM PDT)
+    - cron: "0 13 * * 1"
 
   workflow_dispatch:
     inputs:
@@ -59,6 +59,6 @@ jobs:
           AIRTABLE_PAT: ${{ secrets.AIRTABLE_PAT }}
           AIRTABLE_BASE_ID: ${{ secrets.AIRTABLE_BASE_ID }}
           AIRTABLE_TABLE: ${{ secrets.AIRTABLE_TABLE }}
-          GAM_AIRTABLE_SYNC_MODE: ${{ inputs.sync_mode || 'dry-run' }}
+          GAM_AIRTABLE_SYNC_MODE: ${{ inputs.sync_mode || 'apply' }}
         run: |
           python src/main.py

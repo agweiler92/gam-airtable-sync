@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from sync_safety import (  # noqa: E402
     SyncSafetyError,
     build_sync_plan,
+    excluded_order_names,
     execute_sync_plan,
     extract_order_id,
     index_existing_records,
@@ -58,6 +59,13 @@ class AirtableIndexTests(unittest.TestCase):
         ]
         self.assertEqual(index_existing_records(records), {"123": records[1]})
 
+    def test_reads_only_user_confirmed_exclusions(self):
+        records = [
+            {"fields": {"Order Name": "UT | December 2026", "Notes": "Excluded from GAM sync per user confirmation: no longer running in GAM."}},
+            {"fields": {"Order Name": "Duplicate campaign", "Notes": "Duplicate zero-ID GAM sync row; canonical record rec123."}},
+        ]
+        self.assertEqual(excluded_order_names(records), {"UT | December 2026"})
+
     def test_rejects_zero_malformed_and_duplicate_keys(self):
         for bad_value in (0, 0.0, "0", "abc", -1, 12.5, True):
             with self.subTest(bad_value=bad_value):
@@ -76,7 +84,7 @@ class AirtableIndexTests(unittest.TestCase):
 
 
 class PlanAndWriteGateTests(unittest.TestCase):
-    def plan(self, orders):
+    def plan(self, orders, excluded_order_names=()):
         return build_sync_plan(
             orders,
             {},
@@ -84,6 +92,7 @@ class PlanAndWriteGateTests(unittest.TestCase):
             cutoff_date=CUTOFF,
             network_code="5391017",
             advertiser_resolver=lambda _resource: "Example Advertiser",
+            excluded_order_names=excluded_order_names,
         )
 
     def test_plans_create_using_resource_id_and_preserves_report_defaults(self):
@@ -102,6 +111,13 @@ class PlanAndWriteGateTests(unittest.TestCase):
     def test_rejects_missing_id_before_returning_plan(self):
         with self.assertRaises(SyncSafetyError):
             self.plan([make_order("123", name=None)])
+
+    def test_skips_user_excluded_order_names(self):
+        plan = self.plan(
+            [make_order("123", display_name="UT | December 2026")],
+            excluded_order_names={"UT | December 2026"},
+        )
+        self.assertEqual(plan, [])
 
     def test_dry_run_does_not_call_airtable_writers(self):
         calls = []
