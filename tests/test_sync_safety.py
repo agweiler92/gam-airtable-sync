@@ -84,7 +84,14 @@ class AirtableIndexTests(unittest.TestCase):
 
 
 class PlanAndWriteGateTests(unittest.TestCase):
-    def plan(self, orders, excluded_order_names=(), excluded_order_ids=(), existing=None, reporting=None):
+    def plan(
+        self,
+        orders,
+        excluded_order_names=(),
+        excluded_order_ids=(),
+        existing=None,
+        reporting=None,
+    ):
         return build_sync_plan(
             orders,
             existing or {},
@@ -108,7 +115,12 @@ class PlanAndWriteGateTests(unittest.TestCase):
     def test_preserves_existing_site_when_order_is_absent_from_report(self):
         plan = self.plan(
             [make_order("12345")],
-            existing={"12345": {"id": "rec_1", "fields": {"Site": ["The Oaklandside"]}}},
+            existing={
+                "12345": {
+                    "id": "rec_1",
+                    "fields": {"Site": ["The Oaklandside"]},
+                }
+            },
         )
         self.assertEqual(plan[0][3]["Site"], ["The Oaklandside"])
 
