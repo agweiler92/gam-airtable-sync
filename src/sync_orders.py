@@ -9,7 +9,11 @@ from airtable_client import (
     create_campaign,
     update_campaign,
 )
-from sync_safety import build_sync_plan, execute_sync_plan
+from sync_safety import (
+    SYNC_EXCLUDED_ORDER_IDS,
+    build_sync_plan,
+    execute_sync_plan,
+)
 
 
 CUTOFF_DATE = datetime(
@@ -40,6 +44,7 @@ def sync_orders(*, apply=False):
         network_code="5391017",
         advertiser_resolver=get_advertiser_name,
         excluded_order_names=excluded_order_names,
+        excluded_order_ids=SYNC_EXCLUDED_ORDER_IDS,
     )
 
     return execute_sync_plan(
