@@ -5,6 +5,7 @@ from config import (
     AIRTABLE_BASE_ID,
     AIRTABLE_TABLE,
 )
+from sync_safety import index_existing_records
 
 api = Api(AIRTABLE_PAT)
 
@@ -19,22 +20,13 @@ def load_existing_orders():
     Load all existing Airtable records keyed by GAM Order ID.
     """
 
-    existing = {}
-
     print("Loading existing Airtable records...")
 
     records = table.all()
 
     print(f"Airtable returned {len(records)} total records.")
 
-    for record in records:
-
-        fields = record.get("fields", {})
-
-        order_id = fields.get("GAM Order ID")
-
-        if order_id:
-            existing[str(order_id)] = record
+    existing = index_existing_records(records)
 
     print(f"Loaded {len(existing)} records with a GAM Order ID.")
 

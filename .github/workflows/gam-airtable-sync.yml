@@ -6,6 +6,15 @@ on:
     - cron: "0 13 * * *"
 
   workflow_dispatch:
+    inputs:
+      sync_mode:
+        description: "Choose dry-run to inspect the plan or apply to write it"
+        required: true
+        type: choice
+        options:
+          - dry-run
+          - apply
+        default: dry-run
 
 jobs:
   sync:
@@ -19,6 +28,9 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Run offline regression tests
+        run: python -m unittest discover -s tests -v
 
       - name: Install dependencies
         run: |
@@ -47,5 +59,6 @@ jobs:
           AIRTABLE_PAT: ${{ secrets.AIRTABLE_PAT }}
           AIRTABLE_BASE_ID: ${{ secrets.AIRTABLE_BASE_ID }}
           AIRTABLE_TABLE: ${{ secrets.AIRTABLE_TABLE }}
+          GAM_AIRTABLE_SYNC_MODE: ${{ inputs.sync_mode || 'dry-run' }}
         run: |
           python src/main.py
