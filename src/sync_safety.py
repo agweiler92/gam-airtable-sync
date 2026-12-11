@@ -11,7 +11,17 @@ SYNC_EXCLUSION_NOTE_PREFIX = (
 )
 # These GAM orders were intentionally removed from Airtable by the user.
 # Keep their stable GAM IDs excluded so future syncs do not recreate them.
-SYNC_EXCLUDED_ORDER_IDS = frozenset({"4061695160", "4153988302"})
+SYNC_EXCLUDED_ORDER_IDS = frozenset(
+    {
+        "4061695160",
+        "4153988302",
+        "4274856713",
+        "4274545913",
+    }
+)
+SYNC_EXCLUDED_ORDER_NAMES = frozenset(
+    {"UT | December 2026", "VR | December 2026"}
+)
 
 
 class SyncSafetyError(ValueError):
@@ -102,7 +112,9 @@ def build_sync_plan(
     """Build and validate every create/update before the caller writes anything."""
     plan = []
     seen_ids = set()
-    excluded_order_names = set(excluded_order_names)
+    excluded_order_names = (
+        set(excluded_order_names) | set(SYNC_EXCLUDED_ORDER_NAMES)
+    )
     excluded_order_ids = {str(order_id) for order_id in excluded_order_ids}
 
     for order in orders:
