@@ -151,7 +151,10 @@ def build_sync_plan(
             {"Site": [], "Impressions": 0, "Clicks": 0},
         )
         existing_fields = existing.get(order_id, {}).get("fields", {})
-        report_sites = report_data.get("Site") or existing_fields.get("Site", [])
+        report_sites = (
+            report_data.get("Site")
+            or existing_fields.get("Site", [])
+        )
         fields = {
             "Advertiser": advertiser_name,
             "Order Name": display_name,
