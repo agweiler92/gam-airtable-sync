@@ -9,6 +9,9 @@ _ORDER_RESOURCE = re.compile(
 SYNC_EXCLUSION_NOTE_PREFIX = (
     "Excluded from GAM sync per user confirmation:"
 )
+# These GAM orders were intentionally removed from Airtable by the user.
+# Keep their stable GAM IDs excluded so future syncs do not recreate them.
+SYNC_EXCLUDED_ORDER_IDS = frozenset({"4061695160", "4153988302"})
 
 
 class SyncSafetyError(ValueError):
@@ -94,11 +97,13 @@ def build_sync_plan(
     network_code=None,
     advertiser_resolver,
     excluded_order_names=(),
+    excluded_order_ids=(),
 ):
     """Build and validate every create/update before the caller writes anything."""
     plan = []
     seen_ids = set()
     excluded_order_names = set(excluded_order_names)
+    excluded_order_ids = {str(order_id) for order_id in excluded_order_ids}
 
     for order in orders:
         if getattr(order, "archived", False):
@@ -124,6 +129,9 @@ def build_sync_plan(
             )
         seen_ids.add(order_id)
 
+        if order_id in excluded_order_ids:
+            continue
+
         end_time = getattr(order, "end_time", None)
         if end_time is None:
             raise SyncSafetyError(
@@ -142,6 +150,8 @@ def build_sync_plan(
             order_id,
             {"Site": [], "Impressions": 0, "Clicks": 0},
         )
+        existing_fields = existing.get(order_id, {}).get("fields", {})
+        report_sites = report_data.get("Site") or existing_fields.get("Site", [])
         fields = {
             "Advertiser": advertiser_name,
             "Order Name": display_name,
@@ -153,7 +163,7 @@ def build_sync_plan(
                 "https://admanager.google.com/5391017"
                 f"#delivery/orders/{order_id}"
             ),
-            "Site": report_data["Site"],
+            "Site": report_sites,
             "Impressions": report_data["Impressions"],
             "Total Clicks": report_data["Clicks"],
         }
