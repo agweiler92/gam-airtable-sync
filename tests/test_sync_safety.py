@@ -84,15 +84,23 @@ class AirtableIndexTests(unittest.TestCase):
 
 
 class PlanAndWriteGateTests(unittest.TestCase):
-    def plan(self, orders, excluded_order_names=()):
+    def plan(
+        self,
+        orders,
+        excluded_order_names=(),
+        excluded_order_ids=(),
+        existing=None,
+        reporting=None,
+    ):
         return build_sync_plan(
             orders,
-            {},
-            {},
+            existing or {},
+            reporting or {},
             cutoff_date=CUTOFF,
             network_code="5391017",
             advertiser_resolver=lambda _resource: "Example Advertiser",
             excluded_order_names=excluded_order_names,
+            excluded_order_ids=excluded_order_ids,
         )
 
     def test_plans_create_using_resource_id_and_preserves_report_defaults(self):
@@ -103,6 +111,25 @@ class PlanAndWriteGateTests(unittest.TestCase):
         self.assertEqual(fields["GAM Order ID"], "12345")
         self.assertEqual(fields["Impressions"], 0)
         self.assertEqual(fields["Total Clicks"], 0)
+
+    def test_preserves_existing_site_when_order_is_absent_from_report(self):
+        plan = self.plan(
+            [make_order("12345")],
+            existing={
+                "12345": {
+                    "id": "rec_1",
+                    "fields": {"Site": ["The Oaklandside"]},
+                }
+            },
+        )
+        self.assertEqual(plan[0][3]["Site"], ["The Oaklandside"])
+
+    def test_skips_user_excluded_order_ids(self):
+        plan = self.plan(
+            [make_order("4061695160"), make_order("4153988302")],
+            excluded_order_ids={"4061695160", "4153988302"},
+        )
+        self.assertEqual(plan, [])
 
     def test_rejects_duplicate_source_ids_before_returning_plan(self):
         with self.assertRaisesRegex(SyncSafetyError, "Duplicate GAM Order ID"):
